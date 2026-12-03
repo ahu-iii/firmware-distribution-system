@@ -81,53 +81,93 @@ ctest --preset dev
 
 ### Windows
 
-Windows 10/11 下可直接在 **VS Code** 的集成 PowerShell 终端（按 `` Ctrl+` `` 打开）中构建和演示，不需要安装或打开完整的 Visual Studio 2022 IDE。VS Code 本身是编辑器，底层C++编译器按下面二选一准备：
+Windows 10/11 下可直接在 **VS Code** 的集成 PowerShell 终端（按 `` Ctrl+` `` 打开）中构建和演示，不需要安装或打开完整的 Visual Studio 2022 IDE。VS Code 本身是编辑器，底层 C++ 编译器按下面二选一安装。
+
+#### 0. 基础工具安装（首次配置，PowerShell）
+
+用 Windows 自带的 `winget` 一键安装 Git、VS Code、Python 3.12（慢速代理、审计演示与 `aqtinstall` 共用）、CMake 和 Ninja：
+
+```powershell
+winget install -e --id Git.Git
+winget install -e --id Microsoft.VisualStudioCode
+winget install -e --id Python.Python.3.12
+winget install -e --id Kitware.CMake
+winget install -e --id Ninja-build.Ninja
+```
+
+安装完成后**新开一个 PowerShell 窗口**（让 `code`、`python`、`cmake`、`ninja` 进 `PATH`），再装 VS Code C++/CMake 扩展与命令行 Qt 安装器 `aqtinstall`（无需注册 Qt 账号）：
+
+```powershell
+code --install-extension ms-vscode.cpptools
+code --install-extension ms-vscode.cmake-tools
+python -m pip install aqtinstall
+```
+
+GoogleTest 不用提前装，构建时 CMake 会自动在线拉取。
 
 #### 方式一：VS Code + MinGW-w64（免装 Visual Studio）
 
-1. 安装 [VS Code](https://code.visualstudio.com/)（建议装 `C/C++` 和 `CMake Tools` 扩展）。
-2. 运行 Qt 在线安装器：选一个 Qt 6 版本下的 **MinGW 64-bit**；在 **Developer and Designer Tools** 里勾选 **MinGW**、**CMake**、**Ninja** 和 **OpenSSL 3 Toolkit**。如果 CMake 在 MinGW 下找不到 OpenSSL 导入库，可改用 MSYS2 安装 `mingw-w64-x86_64-openssl`，再把下面 `$Ssl` 指向 `C:\msys64\mingw64`。
-3. GoogleTest 不用装，构建时在线拉取。
+1. 用 `aqt` 安装 Qt 6.8.3（MinGW 64-bit）、MinGW 13.1 编译器和 OpenSSL 3（也可用官方 Qt 在线安装器手动勾选这三项）：
 
-在 VS Code 中打开仓库，按 `` Ctrl+` `` 打开集成 PowerShell 终端（下面路径按实际安装版本修改）：
+   ```powershell
+   python -m aqt install-qt windows desktop 6.8.3 win64_mingw -O C:\Qt
+   python -m aqt install-tool windows desktop tools_mingw1310 -O C:\Qt
+   python -m aqt install-tool windows desktop tools_opensslv3_x64 -O C:\Qt
+   ```
 
-```powershell
-$Qt    = "C:\Qt\6.8.3\mingw_64"                  # Qt MinGW 套件目录，示例
-$Mingw = "C:\Qt\Tools\mingw1310_64"              # MinGW 编译器目录，示例
-$Cmake = "C:\Qt\Tools\CMake_64"                  # Qt 带的 CMake，已装独立 CMake 可省略
-$Ninja = "C:\Qt\Tools\Ninja"                     # Qt 带的 Ninja，已装独立 Ninja 可省略
-$Ssl   = "C:\Qt\Tools\OpenSSLv3\Win_x64"         # OpenSSL 3 目录（或 C:\msys64\mingw64）
+   如果 CMake 在 MinGW 下找不到 OpenSSL 导入库，可改用 MSYS2 安装 OpenSSL，并把下面 `$Ssl` 指向 `C:\msys64\mingw64`：
 
-$env:PATH = "$Qt\bin;$Mingw\bin;$Cmake\bin;$Ninja;$Ssl\bin;$env:PATH"
+   ```powershell
+   winget install -e --id MSYS2.MSYS2
+   # 安装后在 MSYS2 UCRT64 / MINGW64 终端里执行：
+   # pacman -S --noconfirm mingw-w64-x86_64-openssl
+   ```
 
-cmake --preset dev -G Ninja -DCMAKE_PREFIX_PATH="$Qt" -DOPENSSL_ROOT_DIR="$Ssl"
-cmake --build --preset dev
-ctest --preset dev
-```
+2. 在 VS Code 中打开仓库，按 `` Ctrl+` `` 打开集成 PowerShell 终端构建与测试（路径按实际版本调整）：
+
+   ```powershell
+   $Qt    = "C:\Qt\6.8.3\mingw_64"                  # Qt MinGW 套件目录
+   $Mingw = "C:\Qt\Tools\mingw1310_64"              # MinGW 编译器目录
+   $Ssl   = "C:\Qt\Tools\OpenSSLv3\Win_x64"         # OpenSSL 3 目录（或 C:\msys64\mingw64）
+
+   $env:PATH = "$Qt\bin;$Mingw\bin;$Ssl\bin;$env:PATH"
+
+   cmake --preset dev -G Ninja -DCMAKE_PREFIX_PATH="$Qt" -DOPENSSL_ROOT_DIR="$Ssl"
+   cmake --build --preset dev
+   ctest --preset dev
+   ```
 
 > 注：MinGW 路径尚未在真机实测。
 
 #### 方式二：VS Code + Build Tools for VS 2022（无 IDE 轻量 MSVC，已在 GitHub Actions `windows-latest` 实测通过）
 
-1. 安装 [VS Code](https://code.visualstudio.com/) 与 [Build Tools for Visual Studio 2022](https://visualstudio.microsoft.com/downloads/)（只装“使用 C++ 的桌面开发”命令行工具，不需要完整 VS IDE，自带 MSVC、CMake 和 Ninja）。
-2. Qt 在线安装器：选 Qt 6 下的 **MSVC 2022 64-bit**，并在 **Developer and Designer Tools** 中勾选 **OpenSSL 3 Toolkit**（或用 `vcpkg install openssl:x64-windows`）。
+1. 安装无 IDE 的 C++ 命令行构建工具（在**管理员 PowerShell** 中运行），以及 Qt 6.8.3（MSVC 2022 64-bit）和 OpenSSL 3：
 
-在 VS Code 中打开集成 PowerShell 终端，先导入一次 MSVC 编译环境（也可直接在 VS Code `CMake Tools` 里选 `Visual Studio Build Tools 2022 - amd64` 工具包）：
+   ```powershell
+   # 管理员 PowerShell：只装 C++ 桌面构建工具，无需完整 VS IDE
+   winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 
-```powershell
-# 导入 MSVC x64 编译环境（社区/专业/BuildTools 按实际安装路径改）
-& "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
+   # 安装官方 Qt 6.8.3（MSVC 2022 64-bit）和 OpenSSL 3
+   python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O C:\Qt
+   python -m aqt install-tool windows desktop tools_opensslv3_x64 -O C:\Qt
+   ```
 
-$Qt  = "C:\Qt\6.8.3\msvc2022_64"                 # Qt 套件目录，示例
-$Ssl = "C:\Qt\Tools\OpenSSLv3\Win_x64"           # OpenSSL 3 目录，示例，里面有 include、lib、bin
+2. 在 VS Code 中打开集成 PowerShell 终端，先导入一次 MSVC 编译环境（也可直接在 VS Code `CMake Tools` 里选 `Visual Studio Build Tools 2022 - amd64` 工具包）：
 
-cmake --preset dev -G Ninja -DCMAKE_PREFIX_PATH="$Qt" -DOPENSSL_ROOT_DIR="$Ssl"
-cmake --build --preset dev
+   ```powershell
+   # 导入 MSVC x64 编译环境（社区/专业/BuildTools 按实际安装路径改）
+   & "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
 
-# 运行程序和测试前，让系统找得到 Qt 和 OpenSSL 的 DLL（只对当前终端有效）
-$env:PATH = "$Qt\bin;$Ssl\bin;$env:PATH"
-ctest --preset dev
-```
+   $Qt  = "C:\Qt\6.8.3\msvc2022_64"                 # Qt 套件目录
+   $Ssl = "C:\Qt\Tools\OpenSSLv3\Win_x64"           # OpenSSL 3 目录，里面有 include、lib、bin
+
+   cmake --preset dev -G Ninja -DCMAKE_PREFIX_PATH="$Qt" -DOPENSSL_ROOT_DIR="$Ssl"
+   cmake --build --preset dev
+
+   # 运行程序和测试前，让系统找得到 Qt 和 OpenSSL 的 DLL（只对当前终端有效）
+   $env:PATH = "$Qt\bin;$Ssl\bin;$env:PATH"
+   ctest --preset dev
+   ```
 
 说明：
 
