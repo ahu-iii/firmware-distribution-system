@@ -25,7 +25,7 @@
 | `client/` | 设备客户端 `fwds-client`：`net/`（TcpClient：登录、心跳、断线重连）、`security/`（UpdateValidator：下载前验签、型号、防降级三项检查；DeviceAntiRollback）、`business/`（Updater：升级状态机；Downloader：分片下载；Bootloader：启动验签、自检、回滚；Provisioner：出厂写入）、`storage/`（ResumeStore、ChunkBitmap：断点落盘；BootConfig、SlotStore：boot.json 和 A/B 分区）、`ui/` | 网络层、TLS、下载前检查、防降级、分片下载与断点续传、整包校验、A/B 分区写入、模拟重启与自动回滚已实现并接入主程序；界面显示当前固件、分区、升级状态和进度；事件 outbox（PROGRESS / RESULT / ALERT 先落盘再上报，断网恢复后按序号补传）、启动时的许可证检查（签名、设备 ID、硬件指纹、有效期）和程序自校验、演示面板（模拟断网、写入时断电、立即断电、篡改下载缓存）、运行日志写文件已实现 |
 | `signer/` | 离线签发工具 `fwds-signer` | 证书子命令（`ca-init`、`issue-cert`、`revoke`、`update-crl`、`list-certs`）、固件子命令（`fsk-init`、`make-image`、`sign-fw`、`verify-fw`）、程序签名 `sign-exe`、许可证 `issue-lic` 已实现 |
 | `tests/` | GoogleTest 单元测试；`attack_tools/` 是安全测试用的 Python 小工具（测试代理、连接洪泛、抓包明文搜索） | 374 条，覆盖帧编解码、配置、连接限制、加密基础件、证书校验、签发工具、TLS 双向认证、网络层（全部走真实 TLS）、账号口令与锁定、角色权限、设备注册表、设备登录（2005 / 2006 / 2007）、RSA-PSS 签名验签、manifest 解析、先验签后解析、分片与整镜像校验、.fwpkg 容器与篡改检测、升级消息体编解码、断点位图与落盘、分片下载（单片重试、窗口超时、取消、3004）、断点续传联调（断线、设备重启、服务端重启、缓存被改、固件更换）、防降级边界、boot.json 与分区写入顺序、Bootloader 决策（转正、回滚、另一分区、恢复模式）、升级状态机全流程（成功切换分区、自检失败回滚、降级被拒、写入前篡改、各阶段取消、重启途中断电）、出厂写入、服务端固件库（导入、拒绝篡改和伪造的包、重启后重新检查）、单台下发联调（正常升级、自检失败回滚、降级被拒、开关与角色、离线不下发、互锁、服务端重启后暂停）、软件保护（字符串加密、许可证签名与硬件指纹、程序被改 1 字节即被发现）、数据库结构版本、运行日志轮转与检索、设备侧审计、演示面板动作 |
-| `demo/` | 答辩演示的一键脚本（准备、启动、停止、重置、篡改审计日志）和数据准备工具 `fwds-demo-seed`，见下文“答辩演示” | 已实现，2026-11-18 在 Linux 上跑通 |
+| `demo/` | 答辩演示的一键脚本（准备、启动、停止、重置、篡改审计日志，`.sh` 用于 macOS / Linux、`.ps1` 用于 Windows）和数据准备工具 `fwds-demo-seed`，见下文“答辩演示” | `.sh` 2026-11-18 在 Linux 上跑通；`.ps1` 已在 GitHub Actions `windows-latest`（MSVC 2022 + Qt 6.8.3 + OpenSSL 3 + PowerShell 5.1）上端到端跑通 |
 | `deploy/` | 打包（去符号表、UPX、程序签名）、安装（开机自启与进程守护：systemd / launchd / 任务计划程序）、升级、回滚脚本，`.sh` 用于 Linux / macOS、`.ps1` 用于 Windows；`config/` 下是 `dev.ini`、`test.ini`、`prod.ini` 配置模板。用法见 [deploy/README.md](deploy/README.md) | Linux 版在云端演练通过；自启守护和 Windows 脚本待真机验证 |
 
 ## 构建与运行
@@ -121,9 +121,11 @@ ctest --preset dev
 
 ### 答辩演示（一键脚本，推荐）
 
-现场演示不要从零手动建证书、建账号、注册设备：步骤多，任何一步输错都会卡住。`demo/` 下的脚本把这些准备一次做完，并且随时能在几秒内回到演示前的状态。适用于 macOS 和 Linux（Windows 没有对应脚本，按下面“本机联调”手动操作）。演示流程、讲稿和出错时怎么办见[演示脚本](docs/演示脚本.md)。
+现场演示不要从零手动建证书、建账号、注册设备：步骤多，任何一步输错都会卡住。`demo/` 下的脚本把这些准备一次做完，并且随时能在几秒内回到演示前的状态。`.sh` 适用于 macOS 和 Linux，`.ps1` 适用于 Windows PowerShell（已在 GitHub Actions `windows-latest` 上编译并端到端验证通过）。演示流程、讲稿和出错时怎么办见[演示脚本](docs/演示脚本.md)。
 
 前一天晚上，在演示用的电脑上（许可证绑定本机硬件指纹，换电脑要重新准备）：
+
+macOS / Linux：
 
 ```sh
 rm -rf build/dev                                   # macOS 上换过 Qt / OpenSSL 必须先删（Qt 6.12 改用 OpenSSL 4）
@@ -131,7 +133,15 @@ cmake --preset dev -G Ninja && cmake --build --preset dev
 demo/setup.sh                                      # 约 1 分钟，问两个口令，见下
 ```
 
-`setup.sh` 只问两个口令：**演示密钥口令**（CA、固件签名密钥、全部私钥共用，至少 12 个字符）和**演示账号口令**（三个账号共用，至少 10 个字符，含字母和数字）。口令只在运行时输入，不写进任何文件，记在纸上。它生成的东西都在 `local/demo/` 下（不进仓库）：
+Windows PowerShell（先按上文用 Developer PowerShell 构建好 `build\dev`，再把 Qt 和 OpenSSL 的 `bin` 目录加入当前窗口 `PATH`）：
+
+```powershell
+$env:PATH = "$Qt\bin;$Ssl\bin;$env:PATH"
+Set-ExecutionPolicy -Scope Process Bypass          # 允许当前终端执行本地 .ps1 脚本
+.\demo\setup.ps1                                   # 约 1 分钟，问两个口令，见下
+```
+
+`setup.sh` / `setup.ps1` 只问两个口令：**演示密钥口令**（CA、固件签名密钥、全部私钥共用，至少 12 个字符）和**演示账号口令**（三个账号共用，至少 10 个字符，含字母和数字）。口令只在运行时输入，不写进任何文件，记在纸上。它生成的东西都在 `local/demo/` 下（不进仓库）：
 
 | 内容 | 说明 |
 |---|---|
@@ -141,7 +151,7 @@ demo/setup.sh                                      # 约 1 分钟，问两个口
 | 服务端数据 | 账号 `maint01`（维护员）、`oper01`（操作员）、`audit01`（审计员），四台设备已注册，2.1.0、2.2.0、1.9.0 已导入固件库。由 `fwds-demo-seed` 调用和界面相同的 `AdminService` 完成，每一步都记进审计日志 |
 | 演示参数 | 灰度观察期 15 秒（默认 30），设备模拟重启 8 秒（默认 2），方便现场讲解和点“模拟断网” |
 
-演示时：
+演示时（macOS / Linux）：
 
 ```sh
 demo/reset.sh            # 回到演示前的状态（停进程、从快照恢复数据库、固件库和设备分区），几秒完成
@@ -151,11 +161,21 @@ demo/tamper_audit.sh     # 场景 5：绕过程序用 sqlite3 改一条审计日
 demo/stop.sh             # 全部停止（数据保留）
 ```
 
+演示时（Windows PowerShell，要求已安装 Python 3 且在 `PATH` 中）：
+
+```powershell
+.\demo\reset.ps1         # 回到演示前的状态
+.\demo\start.ps1         # 输入演示密钥口令；后台启动服务端、慢速代理和四台设备
+#   ... 演示 ...
+.\demo\tamper_audit.ps1  # 场景 5：用 Python 内置 sqlite3 改一条审计日志，再让审计员校验
+.\demo\stop.ps1          # 全部停止（数据保留）
+```
+
 - 只有 DEV-001、DEV-002 显示窗口，DEV-003、DEV-004 无界面运行，减少窗口互相遮挡。macOS 上被完全挡住的 Qt 窗口不会重绘，看起来像卡住，点一下窗口就好；摆窗口时尽量不重叠。
-- `demo/start.sh` 跳过已在运行的进程：服务端被停掉后再运行一次即可补起来；`demo/start.sh DEV-001` 只启动一台设备，`demo/stop.sh server` 只停服务端。
-- 每个进程的输出在 `local/demo/logs/<名字>.out`，启动失败先看这里（常见原因：口令输错、端口被占用、没在这台电脑上 setup）。
+- `demo/start.sh`（或 `.\demo\start.ps1`）跳过已在运行的进程：服务端被停掉后再运行一次即可补起来；`demo/start.sh DEV-001`（或 `.\demo\start.ps1 DEV-001`）只启动一台设备，`demo/stop.sh server`（或 `.\demo\stop.ps1 server`）只停服务端。
+- 每个进程的输出在 `local/demo/logs/<名字>.out`，启动失败先看这里（常见原因：口令输错、端口被占用、没在这台电脑上 setup、Windows 上未把 Qt / OpenSSL 加进 `PATH`）。
 - 重置后服务端是新启动的，“允许下发”回到关闭，要先用 `maint01` 打开。
-- 想从头重新生成全部证书和密钥，再运行一次 `demo/setup.sh`（会先确认再删除 `local/demo/`）。
+- 想从头重新生成全部证书和密钥，再运行一次 `demo/setup.sh`（或 `.\demo\setup.ps1`，会先确认再删除 `local/demo/`）。
 
 ### 本机联调（手动，了解每一步）
 
