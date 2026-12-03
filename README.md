@@ -81,22 +81,50 @@ ctest --preset dev
 
 ### Windows
 
-Windows 10/11，推荐 MSVC 2022。准备：
+Windows 10/11 下可直接在 **VS Code** 的集成 PowerShell 终端（按 `` Ctrl+` `` 打开）中构建和演示，不需要安装或打开完整的 Visual Studio 2022 IDE。VS Code 本身是编辑器，底层C++编译器按下面二选一准备：
 
-1. Visual Studio 2022（社区版即可），勾选“使用 C++ 的桌面开发”，它自带 CMake 和 Ninja。
-2. Qt 在线安装器：选一个 Qt 6 版本下的 “MSVC 2022 64-bit”；在 “Developer and Designer Tools” 里勾选 “OpenSSL 3 Toolkit”，装好后目录里应有 `include`、`lib`、`bin`。也可以用 vcpkg 装 OpenSSL：`vcpkg install openssl:x64-windows`，目录是 `<vcpkg>\installed\x64-windows`。
-3. GoogleTest 不用装，构建时在线拉取；离线时用 `vcpkg install gtest:x64-windows`，并把 vcpkg 目录加进 `CMAKE_PREFIX_PATH`。
+#### 方式一：VS Code + MinGW-w64（免装 Visual Studio）
 
-在开始菜单打开 “Developer PowerShell for VS 2022”（让 cl.exe 可用），进入仓库根目录。下面两个目录按你的安装位置改：
+1. 安装 [VS Code](https://code.visualstudio.com/)（建议装 `C/C++` 和 `CMake Tools` 扩展）。
+2. 运行 Qt 在线安装器：选一个 Qt 6 版本下的 **MinGW 64-bit**；在 **Developer and Designer Tools** 里勾选 **MinGW**、**CMake**、**Ninja** 和 **OpenSSL 3 Toolkit**。如果 CMake 在 MinGW 下找不到 OpenSSL 导入库，可改用 MSYS2 安装 `mingw-w64-x86_64-openssl`，再把下面 `$Ssl` 指向 `C:\msys64\mingw64`。
+3. GoogleTest 不用装，构建时在线拉取。
+
+在 VS Code 中打开仓库，按 `` Ctrl+` `` 打开集成 PowerShell 终端（下面路径按实际安装版本修改）：
 
 ```powershell
+$Qt    = "C:\Qt\6.8.3\mingw_64"                  # Qt MinGW 套件目录，示例
+$Mingw = "C:\Qt\Tools\mingw1310_64"              # MinGW 编译器目录，示例
+$Cmake = "C:\Qt\Tools\CMake_64"                  # Qt 带的 CMake，已装独立 CMake 可省略
+$Ninja = "C:\Qt\Tools\Ninja"                     # Qt 带的 Ninja，已装独立 Ninja 可省略
+$Ssl   = "C:\Qt\Tools\OpenSSLv3\Win_x64"         # OpenSSL 3 目录（或 C:\msys64\mingw64）
+
+$env:PATH = "$Qt\bin;$Mingw\bin;$Cmake\bin;$Ninja;$Ssl\bin;$env:PATH"
+
+cmake --preset dev -G Ninja -DCMAKE_PREFIX_PATH="$Qt" -DOPENSSL_ROOT_DIR="$Ssl"
+cmake --build --preset dev
+ctest --preset dev
+```
+
+> 注：MinGW 路径尚未在真机实测。
+
+#### 方式二：VS Code + Build Tools for VS 2022（无 IDE 轻量 MSVC，已在 GitHub Actions `windows-latest` 实测通过）
+
+1. 安装 [VS Code](https://code.visualstudio.com/) 与 [Build Tools for Visual Studio 2022](https://visualstudio.microsoft.com/downloads/)（只装“使用 C++ 的桌面开发”命令行工具，不需要完整 VS IDE，自带 MSVC、CMake 和 Ninja）。
+2. Qt 在线安装器：选 Qt 6 下的 **MSVC 2022 64-bit**，并在 **Developer and Designer Tools** 中勾选 **OpenSSL 3 Toolkit**（或用 `vcpkg install openssl:x64-windows`）。
+
+在 VS Code 中打开集成 PowerShell 终端，先导入一次 MSVC 编译环境（也可直接在 VS Code `CMake Tools` 里选 `Visual Studio Build Tools 2022 - amd64` 工具包）：
+
+```powershell
+# 导入 MSVC x64 编译环境（社区/专业/BuildTools 按实际安装路径改）
+& "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
+
 $Qt  = "C:\Qt\6.8.3\msvc2022_64"                 # Qt 套件目录，示例
 $Ssl = "C:\Qt\Tools\OpenSSLv3\Win_x64"           # OpenSSL 3 目录，示例，里面有 include、lib、bin
 
 cmake --preset dev -G Ninja -DCMAKE_PREFIX_PATH="$Qt" -DOPENSSL_ROOT_DIR="$Ssl"
 cmake --build --preset dev
 
-# 运行程序和测试前，让系统找得到 Qt 和 OpenSSL 的 DLL（只对当前窗口有效）
+# 运行程序和测试前，让系统找得到 Qt 和 OpenSSL 的 DLL（只对当前终端有效）
 $env:PATH = "$Qt\bin;$Ssl\bin;$env:PATH"
 ctest --preset dev
 ```
@@ -114,7 +142,6 @@ ctest --preset dev
   程序读取后会清除这个变量；每个 PowerShell 窗口单独设置，互不影响。签发工具在控制台里直接提示输入口令。
 - 启动时报“Qt 没有加载 OpenSSL 运行库（当前 TLS 后端：schannel）”说明 `libssl-3-x64.dll`、`libcrypto-3-x64.dll` 不在 PATH 里也不在 exe 旁边。程序只用 OpenSSL 后端，不会退回 Windows 自带的 Schannel。
 - Windows 上 Qt 设置不了 NTFS 权限，私钥文件“仅所有者可读写”不生效（单元测试里对应的两处权限断言在 Windows 上不检查）。私钥本身是 AES-256-GCM 加密的，`local\` 放在自己的用户目录下即可。
-- 用 MinGW 也可以：Qt 选 MinGW 套件，OpenSSL 用 MSYS2 的 `mingw-w64-x86_64-openssl`，在 Qt 自带的 MinGW 命令行里构建。这条路没有验证过。
 - 两台机器联调时，服务端 `listen_address` 改成本机局域网地址，Windows 防火墙弹窗时允许专用网络。
 
 打包成可以拷到干净机器上运行的安装包（演示机不用装 Qt），以及安装、升级、回滚，见 [deploy/README.md](deploy/README.md)。
@@ -133,9 +160,10 @@ cmake --preset dev -G Ninja && cmake --build --preset dev
 demo/setup.sh                                      # 约 1 分钟，问两个口令，见下
 ```
 
-Windows PowerShell（先按上文用 Developer PowerShell 构建好 `build\dev`，再把 Qt 和 OpenSSL 的 `bin` 目录加入当前窗口 `PATH`）：
+Windows（在 VS Code 集成 PowerShell 终端里操作，无需打开 VS 2022；构建好 `build\dev` 后将运行库目录加入当前终端 `PATH`）：
 
 ```powershell
+# 使用 MinGW 时把 $Mingw\bin 一并放进 PATH（如 "$Qt\bin;$Mingw\bin;$Ssl\bin;$env:PATH"）
 $env:PATH = "$Qt\bin;$Ssl\bin;$env:PATH"
 Set-ExecutionPolicy -Scope Process Bypass          # 允许当前终端执行本地 .ps1 脚本
 .\demo\setup.ps1                                   # 约 1 分钟，问两个口令，见下
@@ -161,7 +189,7 @@ demo/tamper_audit.sh     # 场景 5：绕过程序用 sqlite3 改一条审计日
 demo/stop.sh             # 全部停止（数据保留）
 ```
 
-演示时（Windows PowerShell，要求已安装 Python 3 且在 `PATH` 中）：
+演示时（VS Code 集成 PowerShell 终端，要求已安装 Python 3 且在 `PATH` 中；若新开了终端，先重新执行上面的 `$env:PATH` 和 `Set-ExecutionPolicy -Scope Process Bypass`）：
 
 ```powershell
 .\demo\reset.ps1         # 回到演示前的状态
